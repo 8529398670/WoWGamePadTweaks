@@ -2,7 +2,8 @@
 -- set of bindings (its spells and the common game actions) and switches the character to it. The new profile keeps
 -- the current profile's button roles, so the bars stay on the same buttons. Spells the character hasn't learned are
 -- skipped: running it again later replaces the starter profile's bindings and fills them in. Rogue only so far.
--- Layers: T no modifier held, L the left bar's button held, R the right bar's, B both.
+-- Layers: T no modifier held, L the left bar's button held, R the right bar's, B both; CT, CL, CR, CB the same in
+-- combat (an empty one keeps the bar's action there).
 local _, ns = ...
 
 local Starter = {}
@@ -12,13 +13,13 @@ ns.Starter = Starter
 local LAYOUTS = {
 	ROGUE = { name = "Rogue", cells = {
 		FB = { R = "Eviscerate", L = "Stealth", B = "Blood Fury" },
-		FR = { R = "Kick", L = "Vanish", B = "game:healpotion" },
-		FL = { R = "Slice and Dice", L = "Sprint", B = "game:character" },
+		FR = { R = "Kick", L = "Vanish", B = "game:healpotion", CT = "Eviscerate" },
+		FL = { R = "Slice and Dice", L = "Sprint", B = "game:character", CT = "Kick" },
 		FT = { T = "Sinister Strike", R = "Backstab", L = "Evasion", B = "game:spellbook" },
 		DU = { T = "bind:autorun", R = "Gouge", L = "Cheap Shot", B = "Distract" },
 		DD = { T = "game:bags", R = "Throw", L = "Sap", B = "Blind" },
 		DL = { T = "game:questlog", R = "Kidney Shot", L = "Pick Pocket", B = "Feint" },
-		DR = { T = "game:eatdrink", R = "Rupture", L = "Ambush", B = "Garrote" },
+		DR = { T = "game:eatdrink", R = "Rupture", L = "Ambush", B = "Garrote", CT = "game:healpotion" },
 		L3 = { B = "hold:lookbehind" },
 	} },
 }

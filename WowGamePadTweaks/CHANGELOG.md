@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.8.0 — 2026-12-14
+
+### New: a different action in combat on any button
+- The Bindings window has a new **In combat** page after the bar pages. Put an action in a cell there and that button does it in combat instead, then goes back to its usual action when the fight ends. For example, **B** can be Back out of combat (for quest and NPC windows) and **Eviscerate** in combat.
+- It works on every button and every bar: no modifier, RB, RT and both. Leave a cell empty and that button does the same thing in and out of combat.
+- **/fct starter** now sets a few for rogues: in combat **B** is Eviscerate, **X** is Kick and **D-pad right** is a healing potion.
+- With the Gamepad UI off the pages are now Bars, In combat and Targeting.
+
 ## 1.7.9 — 2026-12-14
 
 ### New: a ready-made rogue profile

@@ -52,6 +52,10 @@ local CELL_LAYERS = { "T", "L", "R", "B" }
 local TARGET_LAYERS_OFF = { "F", "H" }
 local ALL_LAYERS = { "T", "L", "R", "B", "F", "H" }
 local CELL_LAYER = { T = "top", L = "left", R = "right", B = "bottom", F = "friendly", H = "hostile" }
+-- Combat layers: CT, CL, CR, CB hold what a bar's cell does in combat instead (the Bindings window's In combat page).
+-- Combat start re-applies with them in place of their bar's cells (FCT_COMBAT_START runs before the lockdown); combat
+-- end applies the bars again. An empty combat cell keeps the bar's action in combat.
+local COMBAT_LAYER = { CT = "T", CL = "L", CR = "R", CB = "B" }
 -- What a targeting layer does until the player puts something else there (clearing it brings this back).
 local TARGET_DEFAULTS = {
 	F = { FB = "game:targetself", DU = "game:party1", DR = "game:party2", DD = "game:party3", DL = "game:party4", FR = "game:targetfocus", FL = "game:assist", FT = "game:focus" },
@@ -498,7 +502,9 @@ end
 -- reserved for the face actions), or an entry no storage slot can hold (a face action) on any layer. Everything
 -- else goes into the cell's storage slot (Actions.Assign), D-pad base layer included. A paddle has no storage slot.
 function Face.Routable(code, layer, entry)
-	if not (CODE_KEY[code] and CELL_LAYER[layer]) then return false end
+	if not (CODE_KEY[code] and (CELL_LAYER[layer] or COMBAT_LAYER[layer])) then return false end
+	-- A combat cell has no crossbar slot: the router carries it.
+	if COMBAT_LAYER[layer] then return true end
 	-- With the Gamepad UI off there are no crossbar slots: every cell goes through the router.
 	if not ns.Active() then return true end
 	if NO_SLOT[code] or layer == "T" and CODE_POS[code] then return true end
@@ -569,7 +575,7 @@ end
 -- Fires FCT_LAYOUT_CHANGED("layout").
 function Face.SetCellEntry(code, layer, entry, page)
 	if InCombatLockdown() then return nil, "out of combat only" end
-	if not (CODE_KEY[code] and CELL_LAYER[layer]) then return nil, "unknown cell " .. tostring(code) .. " " .. tostring(layer) end
+	if not (CODE_KEY[code] and (CELL_LAYER[layer] or COMBAT_LAYER[layer])) then return nil, "unknown cell " .. tostring(code) .. " " .. tostring(layer) end
 	if page ~= nil and not (type(page) == "number" and page >= 1 and page <= ns.Actions.STANDARD_PAGES and page % 1 == 0) then return nil, "unknown page " .. tostring(page) end
 	if entry and not Face.Routable(code, layer, entry) then return nil, tostring(entry.name) .. " goes into this button's crossbar slot, not the router" end
 	-- An addon's Lua key binding: restricted code can't run a binding command, and the layer is known only at the
@@ -586,7 +592,8 @@ function Face.SetCellEntry(code, layer, entry, page)
 	local Actions = ns.Actions
 	if ns.Active() then
 		local done, ok, err = pcall(function()
-			if new and Actions.SLOT_KINDS[new.kind] then return Actions.Shadow(code, layer, new) end
+			-- A combat cell runs as macro text: it has no shadow slot.
+			if new and Actions.SLOT_KINDS[new.kind] and not COMBAT_LAYER[layer] then return Actions.Shadow(code, layer, new) end
 			return Actions.ReleaseShadow(code, layer)
 		end)
 		if not done then return nil, "GamePad Tweaks couldn't place the action: " .. tostring(ok) end
@@ -1015,6 +1022,8 @@ local function aim(router, actionBars, code, action, routes, mods, unresolved)
 end
 
 local driver, summary, retries, refresh = nil, "not applied yet", 0, nil
+-- fight: combat started, so applies use the combat cells; fought: the last apply used at least one.
+local fight, fought = false, false
 
 -- Bind cells (Auto-run on one bar of a button): { key, layers = { [layer] = command }, targets = { targeting bar
 -- buttons } } per button, written by each apply. Out of combat, with the pad free and the router up, the listener
@@ -1234,6 +1243,7 @@ local function applyNow(ignorePanel)
 	else enabled = (ignorePanel or not ns.panelOpen) and (not sameFace(face) or next(list)) and actionBars and button(actionBars, "topBar", 5) end
 	local mods, unresolved, parts, short = modifierIndexes(), {}, {}, {}
 	local targetKeys = { friendly = {}, hostile = {} }
+	fought = false
 	wipe(bindCells)
 	-- Shadow slots are written only with the Gamepad UI on (bars 6-8 are the player's otherwise), out of combat and
 	-- not at combat start, and only with this pad's cells known: an unplugged or sleeping pad, or one without cells
@@ -1251,7 +1261,9 @@ local function applyNow(ignorePanel)
 		local carried = not PADDLES[code] or Face.PaddleFree(code)
 		for _, cellLayer in ipairs(off and ALL_LAYERS or CELL_LAYERS) do
 			-- A targeting layer (off only) falls back to its standard action.
-			local entry = carried and (row[cellLayer] or TARGET_DEFAULTS[cellLayer] and Face.CellEntry(code, cellLayer)) or nil
+			local combat = fight and carried and row["C" .. cellLayer] or nil
+			if combat then fought = true end
+			local entry = carried and (combat or row[cellLayer] or TARGET_DEFAULTS[cellLayer] and Face.CellEntry(code, cellLayer)) or nil
 			local how, value
 			if entry then how, value = resolve(entry) end
 			-- A slot kind fires its shadow slot; placed now unless combat starts (else it stays macro text).
@@ -1281,7 +1293,7 @@ local function applyNow(ignorePanel)
 			if entry and not how then parts[#parts + 1] = string.format("%s entry %s unavailable", where, tostring(entry.id)) end
 		end
 		-- Off: a face button's base layer without a cell runs its face action from the layout (Jump on A...).
-		if off and pos and not row.T and OFF_FACE_BIND[action] then routes.T = { "bind", OFF_FACE_BIND[action], action } end
+		if off and pos and not row.T and not routes.T and OFF_FACE_BIND[action] then routes.T = { "bind", OFF_FACE_BIND[action], action } end
 		local moved = enabled and (next(routes) or (not off and pos and action ~= Layout.NATIVE_FACE[pos]))
 		local slot
 		if moved and off then aimOff(router, routes, mods)
@@ -1505,6 +1517,7 @@ ns.On("FCT_ACTIVE_CHANGED", function()
 end)
 -- Fires synchronously before the lockdown starts: the last chance to apply for the fight.
 ns.On("FCT_COMBAT_START", function()
+	fight = true
 	if ns.padFree() then apply(true) end
 	-- Bindings can't change in combat: a bind cell's key goes back to the router (which does nothing on that bar).
 	-- A static one (Gamepad UI off: Jump on A, Auto-run on a layer key) holds whatever is pressed, so it stays.
@@ -1515,7 +1528,12 @@ ns.On("FCT_COMBAT_START", function()
 		end
 	end
 end)
-ns.On("PLAYER_REGEN_ENABLED", function() updateBindCells() end)
+ns.On("PLAYER_REGEN_ENABLED", function()
+	fight = false
+	-- The combat cells give way to the bars again.
+	if fought then refresh() end
+	updateBindCells()
+end)
 -- Closing a Blizzard window clears its SetOverrideBinding(UIParent, false, key, "") masks, which can leave ours
 -- masked too; binding again restores them (out of combat; in combat it waits for the end).
 ns.On("FCT_PAD_FREE", function(free)

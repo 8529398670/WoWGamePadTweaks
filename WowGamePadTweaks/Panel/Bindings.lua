@@ -51,27 +51,35 @@ local LAYERS = { "T", "L", "R", "B" }
 -- The Targeting page (Gamepad UI off only, after the crossbar pages): the friendly and hostile layers in the first
 -- two columns (Face.lua); the other two are hidden.
 local TARGET_LAYERS = { "F", "H" }
-local LAYER_ROLE = { T = "top", L = "leftmod", R = "rightmod", B = "bottom", F = "friendly", H = "hostile" }
+-- The In combat page (after the crossbar pages): what each bar's cell does in combat instead (Face.lua's combat layers).
+local COMBAT_LAYERS = { "CT", "CL", "CR", "CB" }
+local COMBAT_LAYER = { CT = "T", CL = "L", CR = "R", CB = "B" }
+local LAYER_ROLE = { T = "top", L = "leftmod", R = "rightmod", B = "bottom", F = "friendly", H = "hostile", CT = "top", CL = "leftmod", CR = "rightmod", CB = "bottom" }
 local ROLE_LAYER = { leftmod = "L", rightmod = "R", bottom = "B", friendly = "F", hostile = "H" }
-local LAYER_INDEX = { T = 1, L = 2, R = 3, B = 4, F = 1, H = 2 }
+local LAYER_INDEX = { T = 1, L = 2, R = 3, B = 4, F = 1, H = 2, CT = 1, CL = 2, CR = 3, CB = 4 }
 
+local function combatPage() return pageCount() + 1 end
 -- The Targeting page's number, or nil with the Gamepad UI on (its own targeting bars do that then).
-local function targetingPage() return not ns.Active() and pageCount() + 1 or nil end
-local function totalPages() return pageCount() + (ns.Active() and 0 or 1) end
+local function targetingPage() return not ns.Active() and pageCount() + 2 or nil end
+local function totalPages() return pageCount() + (ns.Active() and 1 or 2) end
 local function onTargeting() return page == targetingPage() end
+local function onCombat() return page == combatPage() end
 -- The layer of each cell column on the shown page.
-local function columns() return onTargeting() and TARGET_LAYERS or LAYERS end
+local function columns() return onTargeting() and TARGET_LAYERS or onCombat() and COMBAT_LAYERS or LAYERS end
 local function pageLabel(n)
 	if n == targetingPage() then return string.format(L.TARGETING_PAGE, n, totalPages()) end
+	if n == combatPage() then return string.format(L.COMBAT_PAGE, n, totalPages()) end
 	if not ns.Active() then return string.format(L.BARS_PAGE, n, totalPages()) end
 	return string.format(L.PAGE_OF, n, pageCount())
 end
 local function pageTip(n)
 	if n == targetingPage() then return L.TARGETING_TIP end
+	if n == combatPage() then return L.COMBAT_TIP end
 	return ns.Active() and L.PAGE_TIP or L.BARS_TIP
 end
 -- Gamepad UI off, on the bars page: which buttons' actions are on the Targeting page ("LT and LB"), else nil.
 local function targetingNote()
+	if onCombat() then return L.COMBAT_NOTE end
 	if ns.Active() or onTargeting() then return end
 	local names = {}
 	for _, role in ipairs({ "hostile", "friendly" }) do
@@ -149,6 +157,7 @@ local function storageSlot(code, layer)
 	local constants = Constants.GamepadActionBarConstants
 	local perBar = constants and constants.NUM_SLOTS_PER_GAMEPAD_ACTION_BAR or 8
 	local barIndex = ({ T = 1, L = 2, R = 3, B = 4 })[layer]
+	if not barIndex then return end
 	local ok, slot = pcall(util.GetGamepadStorageSlotIndexFromPageAndPageUnitSlotID, page, (barIndex - 1) * perBar + slotInBar(UI.KEY[code]))
 	return ok and slot or nil
 end
@@ -232,7 +241,7 @@ local function cellTip(cell)
 	local choose = cell.slot and GetCursorInfo() and L.PLACE_HELD or L.CHOOSE_ACTION
 	local actions = { { "PAD1", choose }, { "PAD3", L.CLEAR_SLOT } }
 	if paddle then actions[3] = { "PAD4", L.PADDLE_ROLE } end
-	local lines = { layerLine(cell.code, cell.layer), kind }
+	local lines = { layerLine(cell.code, cell.layer), COMBAT_LAYER[cell.layer] and L.COMBAT_CELL or kind }
 	lines[3] = UI.EntryOff(cell.entry)
 	if cell.entry and cell.entry.healer then lines[#lines + 1] = L.HEALER_ON end
 	-- A stick press is bound while any of its bars holds an action; then the empty ones do nothing.
@@ -257,7 +266,7 @@ local function selectCell(cell)
 	if InCombatLockdown() then return end
 	if cell.slot and GetCursorInfo() then return PlaceAction(cell.slot) end
 	if not (cell.slot or cell.pos or ns.Face.SetCellEntry) then return end
-	UI.ActionPicker.Open({ window = window, cell = cell, code = cell.code, layer = cell.layer, slot = cell.slot, pos = cell.pos, page = not onTargeting() and page or nil })
+	UI.ActionPicker.Open({ window = window, cell = cell, code = cell.code, layer = cell.layer, slot = cell.slot, pos = cell.pos, page = not (onTargeting() or onCombat()) and page or nil })
 end
 
 local function clearCell(cell)
@@ -331,7 +340,7 @@ local function fillCell(cell, faceAction)
 	cell.pos = cell.reserved and UI.CODE_POS[cell.code] or nil
 	cell.slot = not cell.reserved and storageSlot(cell.code, cell.layer) or nil
 	cell.entry = UI.ActionPicker.CellEntry(cell)
-	cell.native = not cell.entry and nativeStick(cell.code) or nil
+	cell.native = not cell.entry and not COMBAT_LAYER[cell.layer] and nativeStick(cell.code) or nil
 	ns.SlotView.HealerBadge(cell, not not (cell.entry and cell.entry.healer))
 	ns.SlotView.RingMarker(cell, ns.SlotView.MarksRing(cell.entry))
 	cell.icon:SetDesaturated(UI.EntryOff(cell.entry) ~= nil)
@@ -632,6 +641,10 @@ local function rowText(row, layer)
 	local cell = row.cells[LAYER_INDEX[layer]]
 	if not (cell and cell.layer == layer) then cell, layer = row.cells[1], row.cells[1].layer end
 	local word = UI.ROLE[LAYER_ROLE[layer]].word
+	if COMBAT_LAYER[layer] then
+		if cell.entry then return boundName(cell), string.format(L.COMBAT_SUB, word) end
+		return L.COMBAT_SAME, string.format(L.COMBAT_SUB, word), nil, true
+	end
 	if UI.MOD_CODES[row.code] or STICKS[row.code] then return boundName(cell), string.format(L.PADDLE_SUB, UI.Name(row.code), word) end
 	return boundName(cell), string.format(cell.reserved and L.FACE_SUB or L.BAR_SUB, word)
 end
@@ -1159,8 +1172,10 @@ local function setup()
 		local region = window.focus and window.focus.region
 		local row = region and region.layer and region.row
 		local paddleRow = row and UI.MOD_CODES[row.code] and row
-		if row then entries[1] = B.HealerMore(cellAction(region), function() toggleHealer(region) end) end
-		if row and region.entry and region.entry.healer and ns.Rings then entries[2] = healerLastMore(region) end
+		-- Healer mode is a bar cell's: a combat cell has none.
+		local healable = row and not COMBAT_LAYER[region.layer]
+		if healable then entries[1] = B.HealerMore(cellAction(region), function() toggleHealer(region) end) end
+		if healable and region.entry and region.entry.healer and ns.Rings then entries[2] = healerLastMore(region) end
 		if row then entries[#entries + 1] = B.RingMiddleMore(region.entry) end
 		if paddleRow then entries[#entries + 1] = { id = "paddlerole", name = string.format(L.ROLES_TITLE, UI.Name(paddleRow.code)), detail = L.PADDLE_ROLE_TIP, run = function() openRoles(paddleRow, region) end } end
 		for _, name in ipairs({ "native", "split" }) do
