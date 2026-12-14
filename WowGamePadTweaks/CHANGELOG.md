@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.9 — 2026-12-14
+
+### New: a ready-made rogue profile
+- Type **/fct starter** on a rogue and the addon makes a profile named **Rogue** with your spells and the everyday actions already on the controller, and switches you to it. Your other profiles stay as they are, and the bars stay on the same buttons.
+- No button held: Y Sinister Strike, D-pad Auto-run, Backpack, Map & Quest Log, Eat & drink. Right bar: your finishers and interrupts. Left bar: Stealth, Vanish, Sprint, Evasion and the openers. Both bars: racial, healing potion, Character, Spellbook and the rest.
+- Spells you haven't learned yet are listed in chat; run **/fct starter** again after training and they fill in.
+
 ## 1.7.8 — 2026-12-14
 
 ### Fixed: LT and LB actions were hard to find in the Bindings window (Gamepad UI off)
