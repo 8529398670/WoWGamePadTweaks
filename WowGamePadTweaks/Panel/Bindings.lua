@@ -19,8 +19,10 @@ local CORE_CTX = Enum.BindingContext and Enum.BindingContext.GamepadModeInGameCo
 local MAX_PAGES = 10
 local page = 1
 
--- Standard crossbar pages (the ones with pageable bars).
+-- Standard crossbar pages (the ones with pageable bars). With the Gamepad UI off there are no crossbar slots and
+-- every cell is routed the same on every page, so one page shows them all.
 local function pageCount()
+	if not ns.Active() then return 1 end
 	local util = GamepadActionBarBindingUtil
 	local n = 1
 	while util and util.IsStandardGamepadPageNum and n < MAX_PAGES and util.IsStandardGamepadPageNum(n + 1) do n = n + 1 end
@@ -32,6 +34,8 @@ end
 local OVERRIDE_CVARS = { { "GamepadStanceBarOverride", L.OVERRIDE_BARS.GamepadStanceBarOverride }, { "GamepadPossessBarOverride", L.OVERRIDE_BARS.GamepadPossessBarOverride } }
 
 local function overrideNote()
+	-- The override bars are the Gamepad UI's: with it off, no router follows them.
+	if not ns.Active() then return end
 	for _, spec in ipairs(OVERRIDE_CVARS) do
 		local enum, value = Enum[spec[1]], tonumber(GetCVar(spec[1]) or "")
 		for name, v in pairs(enum or {}) do
@@ -58,8 +62,25 @@ local function onTargeting() return page == targetingPage() end
 -- The layer of each cell column on the shown page.
 local function columns() return onTargeting() and TARGET_LAYERS or LAYERS end
 local function pageLabel(n)
-	if n == targetingPage() then return L.TARGETING_PAGE end
+	if n == targetingPage() then return string.format(L.TARGETING_PAGE, n, totalPages()) end
+	if not ns.Active() then return string.format(L.BARS_PAGE, n, totalPages()) end
 	return string.format(L.PAGE_OF, n, pageCount())
+end
+local function pageTip(n)
+	if n == targetingPage() then return L.TARGETING_TIP end
+	return ns.Active() and L.PAGE_TIP or L.BARS_TIP
+end
+-- Gamepad UI off, on the bars page: which buttons' actions are on the Targeting page ("LT and LB"), else nil.
+local function targetingNote()
+	if ns.Active() or onTargeting() then return end
+	local names = {}
+	for _, role in ipairs({ "hostile", "friendly" }) do
+		for phys, held in pairs(Layout.Roles()) do
+			if held == role then names[#names + 1] = UI.Name(phys) end
+		end
+	end
+	if #names == 0 then return end
+	return string.format(L.TARGETING_NOTE, table.concat(names, " and "))
 end
 
 -- Geometry (window units). Cells 34 (circles 32) on a 38 pitch; rows 38 tall on a 42 pitch in a box at each side, a
@@ -874,7 +895,7 @@ local function refresh()
 	selector.text:SetText(pageLabel(page))
 	selector.previous:SetDisabled(page <= 1)
 	selector.next:SetDisabled(page >= count)
-	window.pageNote:SetText(overrideNote() or "")
+	window.pageNote:SetText(overrideNote() or targetingNote() or "")
 
 	for _, row in pairs(rows) do row:Hide() end
 	local nodes, first = {}, nil
@@ -918,7 +939,7 @@ local function refresh()
 
 	nodes[#nodes + 1] = UI.Node(window, selector, function() B.SetPage(page % count + 1) end, {
 		onDir = function(step) B.SetPage(page + step) end,
-		tip = { title = pageLabel(page), lines = { onTargeting() and L.TARGETING_TIP or L.PAGE_TIP }, actions = { { "PADLTRIGGER", L.PAGE_PREVIOUS }, { "PADRTRIGGER", L.PAGE_NEXT } }, side = "below" },
+		tip = { title = pageLabel(page), lines = { pageTip(page) }, actions = { { "PADLTRIGGER", L.PAGE_PREVIOUS }, { "PADRTRIGGER", L.PAGE_NEXT } }, side = "below" },
 	})
 
 	selector:SetShown(not guided)
@@ -1145,7 +1166,7 @@ local function setup()
 		for _, name in ipairs({ "native", "split" }) do
 			entries[#entries + 1] = { id = name, name = UI.PresetLabel(name), detail = L.PRESET_TIP, live = true, run = function() report(Layout.SetPreset(name)) end }
 		end
-		for n = 1, count do entries[#entries + 1] = { id = "page" .. n, name = pageLabel(n), detail = n == targetingPage() and L.TARGETING_TIP or L.PAGE_TIP, run = function() B.SetPage(n) end } end
+		for n = 1, count do entries[#entries + 1] = { id = "page" .. n, name = pageLabel(n), detail = pageTip(n), run = function() B.SetPage(n) end } end
 		UI.OpenMore(window, entries, Layout.PresetName(storedRoles()))
 		return true
 	end

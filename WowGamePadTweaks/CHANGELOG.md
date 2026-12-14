@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.8 — 2026-12-14
+
+### Fixed: LT and LB actions were hard to find in the Bindings window (Gamepad UI off)
+- With the Gamepad UI off, the Bindings window showed three identical bar pages before the **Targeting** page, where your friendly and hostile targeting buttons' actions live. It now shows one **Bars** page and the **Targeting** page, labelled "Bars · 1 of 2" and "Targeting · 2 of 2".
+- The Bars page names your targeting buttons and says to press **RT** for their actions.
+- The stance bar note no longer shows with the Gamepad UI off, since it only applies to the Gamepad UI's bars.
+
 ## 1.7.7 — 2026-11-25
 
 ### New: quest and NPC windows by controller (Gamepad UI off)
